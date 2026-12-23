@@ -177,3 +177,55 @@ The architecture can be extended with infrastructure automation, monitoring, cen
 
 **Project:** LifeDays CI/CD Deployment Platform
 **Repository:** [GitHub](https://github.com/77sereg77-source/lifedays-ci-cd)
+
+## Troubleshooting & Engineering Decisions
+
+### Gunicorn PID file conflict
+
+During deployment testing, consecutive releases exposed a Gunicorn process lifecycle issue.
+
+**Observed symptoms:**
+
+- Gunicorn reported that another process was already running.
+- The PID file could refer to a process that had not fully terminated.
+- The deployment health check failed and triggered rollback.
+
+**Root cause:**
+
+The deployment script sent SIGTERM to the previous Gunicorn master and attempted to start a new instance before the old process had fully exited. This created a race condition around the shared PID file and application port.
+
+**Resolution:**
+
+The deployment script was updated to:
+
+- Check whether the Gunicorn master process is still alive.
+- Wait for graceful process termination.
+- Remove the PID file after the process has stopped.
+- Start the new release.
+- Retry the health check for up to 30 seconds.
+- Restore the previous release if the new deployment does not become healthy.
+
+**Verification:**
+
+The updated pipeline completed successfully in Jenkins Build #11.
+
+The deployment server confirmed:
+
+- Active release: `releases/11`
+- Gunicorn master process: running
+- Health endpoint: HTTP 200
+- Application status: `ok`
+- Application version: `1.0.0`
+
+This incident demonstrates practical troubleshooting of process management, deployment sequencing, health checks, and rollback behavior.
+
+## Future Improvements
+
+Potential next steps:
+
+- Add automated infrastructure provisioning.
+- Introduce centralized application and system logging.
+- Add monitoring and alerting.
+- Implement container orchestration.
+- Improve SSH host key management and deployment security.
+- Add automated deployment recovery tests.
