@@ -1,14 +1,179 @@
-# LifeDays — навчальний CI/CD
+# LifeDays — CI/CD Deployment Platform
 
-Python 3.12, Flask, Gunicorn, Nginx, Jenkins. Інструкції налаштування чотирьох ВМ наведено в супровідному посібнику.
+A Python web application delivered through an automated CI/CD pipeline using Jenkins, Docker, Linux, and SSH-based deployment.
 
-Локальний запуск:
+The project demonstrates an end-to-end delivery workflow: source code checkout, dependency installation, automated testing, packaging, remote deployment, and post-deployment verification.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[GitHub Repository] -->|Source changes| B[Jenkins Controller]
+    B -->|Pipeline orchestration| C[Jenkins Agent]
+    C --> D[Checkout and Dependencies]
+    D --> E[Automated Tests]
+    E --> F[Build Package]
+    F -->|SSH / SCP| G[Deployment Server]
+    G --> H[Gunicorn]
+    H --> I[LifeDays Flask Application]
+    I --> J[HTTP Smoke Tests]
+```
+
+### Infrastructure
+
+| Component | Role |
+|---|---|
+| Jenkins Controller | Pipeline orchestration and job management |
+| Jenkins Agent | Executes pipeline stages |
+| Deployment Server | Receives and runs application releases |
+| GitHub | Source code repository and change tracking |
+| Docker | Provides isolated runtime environments |
+
+The current deployment topology uses an Ubuntu host with dedicated Docker containers for the Jenkins Agent and Deployment Server.
+
+## Technology Stack
+
+- **Operating System:** Ubuntu Linux
+- **CI/CD:** Jenkins
+- **Containers:** Docker
+- **Application:** Python 3.12, Flask
+- **Application Server:** Gunicorn
+- **Version Control:** Git, GitHub
+- **Remote Access:** OpenSSH, SSH keys, SCP
+- **Testing:** pytest
+- **Automation:** Jenkins Pipeline, Bash
+
+## CI/CD Pipeline
+
+The Jenkins pipeline is defined as code in `Jenkinsfile`.
+
+| Stage | Description |
+|---|---|
+| Checkout | Retrieves the source code from GitHub |
+| Dependencies | Creates a Python virtual environment and installs dependencies |
+| Tests | Executes automated tests and publishes JUnit results |
+| Package | Creates a release archive containing the application and deployment files |
+| Deploy | Transfers the release to the deployment server over SSH |
+| Smoke Test | Verifies the deployed health endpoint and application response |
+
+The pipeline runs on an agent with the `linux-python` label.
+
+SCM polling is configured to check for repository changes every two minutes.
+
+## Deployment Process
+
+The deployment process uses SSH-based authentication and SCP file transfer.
+
+Release archives are transferred to the deployment server and processed by `scripts/deploy.sh`.
+
+The deployment layout uses release directories and a `current` symbolic link:
+
+```text
+/opt/lifedays/
+├── incoming/
+├── releases/
+│   └── <BUILD_NUMBER>/
+└── current -> releases/<BUILD_NUMBER>
+```
+
+The application runs using Gunicorn and is exposed through the deployment host on port `8001`.
+
+## Application Verification
+
+The pipeline performs post-deployment checks:
+
+- `GET /health` — verifies application health.
+- `GET /` — verifies that the application page is accessible.
+
+The health endpoint returns the application status and version.
+
+## Test Results
+
+The automated test suite is executed with pytest.
+
+Verified project results:
+
+- 11 automated tests passed.
+- Jenkins pipeline completed successfully.
+- Application package was transferred to the deployment server.
+- Gunicorn application process started successfully.
+- Health endpoint returned HTTP 200.
+- Application was accessible through a web browser.
+
+## Repository Structure
+
+```text
+.
+├── app.py
+├── calculator.py
+├── config/
+├── scripts/
+│   └── deploy.sh
+├── static/
+├── templates/
+├── tests/
+├── Jenkinsfile
+├── Dockerfile
+├── requirements.txt
+├── requirements-dev.txt
+└── VERSION
+```
+
+## Local Development
+
+Create and activate a virtual environment:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q
-.venv/bin/python -m flask --app app run --host 0.0.0.0
+source .venv/bin/activate
 ```
 
-Jenkins: label `linux-python`, SSH credential `deploy-ssh`, GitHub SSH credential configured in SCM. First build manually; then polling every two minutes. Use only trusted commits on main. Deployment: 192.168.56.104. The server needs access to PyPI. No real birth dates in tests. Dependency ranges are educational, not a reproducible production lockfile.
+Install dependencies:
+
+```bash
+python -m pip install -r requirements-dev.txt
+```
+
+Run tests:
+
+```bash
+python -m pytest -v
+```
+
+Start the application locally:
+
+```bash
+python -m flask --app app run --host 0.0.0.0
+```
+
+## Configuration
+
+The Jenkins pipeline expects the following configuration:
+
+- Agent label: `linux-python`
+- Deployment SSH credential ID: `deploy-ssh`
+- Deployment host and port configured in `Jenkinsfile`
+- SSH access from the Jenkins Agent to the Deployment Server
+
+Private keys and credentials are managed through Jenkins Credentials. Secrets must not be committed to the repository.
+
+For hardened environments, SSH host key verification should be enabled and configured explicitly.
+
+## Engineering Scope
+
+This implementation demonstrates:
+
+- Linux-based service and environment configuration
+- Docker container management
+- Jenkins Pipeline as Code
+- Automated testing in CI
+- SSH-based remote deployment
+- Release directory management
+- Application health checks and smoke testing
+
+The architecture can be extended with infrastructure automation, monitoring, centralized logging, container orchestration, and cloud deployment.
+
+---
+
+**Project:** LifeDays CI/CD Deployment Platform
+**Repository:** [GitHub](https://github.com/77sereg77-source/lifedays-ci-cd)
